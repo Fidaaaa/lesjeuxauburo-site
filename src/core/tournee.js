@@ -1,7 +1,7 @@
 // Score de tournée : agrège les résultats du jour sur tous les jeux disponibles
 // et attribue un grade « bureau » fun. Enrichi au fil des phases.
 
-import { jeuxOuverts } from './registry.js';
+import { GAMES, jeuxOuverts } from './registry.js';
 import { loadResult, loadGameState } from './storage.js';
 
 // État d'un jeu pour un jour donné, vu par le hub.
@@ -30,6 +30,27 @@ export function gameDayState(gameId, dateStr) {
     return { status: inProgress.status, points: 0, label: null };
   }
   return { status: 'none', points: 0, label: null };
+}
+
+/**
+ * Le jeu à proposer après celui-ci : le prochain de la tournée, ouvert et pas
+ * encore terminé aujourd'hui. On repart du début une fois arrivé au bout, pour
+ * qu'une tournée commencée par le milieu se finisse quand même.
+ *
+ * Le jeu qu'on quitte est écarté d'office : selon le chemin, l'écran de fin se
+ * dessine avant ou après l'enregistrement du résultat.
+ *
+ * `null` quand il ne reste rien à jouer. Le pendant Swift est
+ * `Tournee.jeuSuivant` : les deux doivent proposer le même jeu.
+ */
+export function jeuSuivant(gameId, dateStr) {
+  const rang = GAMES.findIndex((g) => g.id === gameId);
+  const ouverts = new Set(jeuxOuverts().map((g) => g.id));
+  return [...GAMES.slice(rang + 1), ...GAMES.slice(0, Math.max(rang, 0))]
+    .find((g) => {
+      const { status } = gameDayState(g.id, dateStr);
+      return ouverts.has(g.id) && status !== 'win' && status !== 'lose';
+    }) || null;
 }
 
 const GRADES = [

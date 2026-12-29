@@ -95,15 +95,18 @@ function ecranErreur(texte) {
 // ------------------------------------------------------------------ données
 
 async function chargerTout() {
-  const [bilan, parJeu, entonnoir, courbe, comptes, reglages] = await Promise.all([
+  const [bilan, parJeu, entonnoir, courbe, comptes, reglages, fidelite] = await Promise.all([
     rpc('bilan_admin'),
     rpc('bilan_par_jeu', { jours: 30 }),
     rpc('entonnoir_admin', { jours: 30 }),
     rpc('courbe_admin', { jours: 30 }),
     rpc('comptes_admin'),
     request('/rest/v1/reglages_jeux?select=jeu,actif,note,modifie_le&order=jeu'),
+    // Tant que admin.sql n'a pas été rejoué, cette fonction manque sur le
+    // serveur : ce bloc le dira, et le reste de la page s'affichera quand même.
+    rpc('fidelite_admin', { jours: 30 }).catch(() => null),
   ]);
-  return { bilan, parJeu, entonnoir, courbe,
+  return { bilan, parJeu, entonnoir, courbe, fidelite: fidelite?.[0] || null,
            comptes: comptes?.[0] || null, reglages };
 }
 
@@ -240,6 +243,41 @@ function blocCourbe(courbe) {
   ]);
 }
 
+/** Combien de nouveaux venus reviennent le lendemain, puis au bout d'une semaine. */
+function blocFidelite(f) {
+  const titre = 'Est-ce qu’ils reviennent ?';
+  if (!f) {
+    return carte(titre, el('p.admin__note', {
+      text: 'Chiffre indisponible. Il faut d’abord exécuter la dernière '
+          + 'version de supabase/admin.sql.',
+    }));
+  }
+  const taux = (revenus, base, quand) => el('div.admin__stat', {}, [
+    el('div.admin__stat-nombre', {
+      text: base ? `${Math.round((revenus / base) * 100)} %` : '—',
+    }),
+    el('div.admin__stat-libelle', { text: quand }),
+    el('div.admin__stat-detail', {
+      text: base ? `${nombre(revenus)} sur ${nombre(base)}` : 'pas encore assez de recul',
+    }),
+  ]);
+  // Un pourcentage calculé sur trois personnes ne veut rien dire : on le montre
+  // avec sa base, et on prévient.
+  const fragile = f.base_lendemain > 0 && f.base_lendemain < 30;
+  return carte(titre, [
+    el('div.admin__stats', {}, [
+      taux(f.lendemain, f.base_lendemain, 'reviennent le lendemain'),
+      taux(f.semaine, f.base_semaine, 'reviennent 7 jours après'),
+    ]),
+    el('p.admin__note', {
+      text: `${nombre(f.nouveaux)} nouveaux joueurs avec un compte sur trente jours. `
+          + (fragile ? 'Moins de trente personnes : à lire comme une tendance, pas comme un taux. ' : '')
+          + 'Repère : pour la médiane des jeux mobiles, environ 22 % reviennent '
+          + 'le lendemain et un peu moins de 4 % après 7 jours (GameAnalytics, 2025).',
+    }),
+  ]);
+}
+
 async function ecranBord() {
   const donnees = await chargerTout();
   // Les fonctions renvoient un tableau vide quand `est_admin()` est faux :
@@ -257,6 +295,7 @@ async function ecranBord() {
     el('h1.page__title', { text: 'Tableau de bord' }),
     blocReglages(donnees.reglages || [], recharger),
     blocResume(donnees.bilan, donnees.comptes),
+    blocFidelite(donnees.fidelite),
     blocParJeu(donnees.parJeu),
     blocEntonnoir(donnees.entonnoir),
     blocCourbe(donnees.courbe),

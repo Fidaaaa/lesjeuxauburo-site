@@ -1,5 +1,5 @@
-// Panneau de fin de partie commun à tous les jeux : résultat, message,
-// retour au hub et compte à rebours vers les prochains jeux.
+// Panneau de fin de partie commun à tous les jeux : résultat, message, jeu
+// suivant, retour au hub et compte à rebours vers les prochains jeux.
 
 import { el } from '../core/dom.js';
 import { bindCountdown } from './countdown.js';
@@ -7,6 +7,7 @@ import { navigate } from '../core/router.js';
 import { loadStats } from '../core/storage.js';
 import { xpFor, multiplierFor, nextPalier, effectiveStreak, XP_BASE } from '../core/xp.js';
 import { getPuzzleDate, addDays } from '../core/date.js';
+import { jeuSuivant } from '../core/tournee.js';
 import { partager } from '../core/share.js';
 import { showModal } from './modal.js';
 import { emplacement } from './pub.js';
@@ -136,11 +137,19 @@ export function buildEndPanel({ won, title, message, revealNode, nextGameHint, g
     el('span', { text: 'Prochains jeux dans ' }), countdownValue,
   ]);
 
+  // Tant qu'il reste un jeu, c'est lui le geste principal ; le retour au hub
+  // s'efface d'un cran. La tournée finie, il redevient la seule sortie.
+  const suivant = gameId ? jeuSuivant(gameId, getPuzzleDate()) : null;
+
   const actions = el('div.endpanel__actions', {}, [
-    // Le partage d'abord : c'est le geste qu'on espère, et le retour au hub
-    // reste à portée juste en dessous.
+    // Le partage d'abord : c'est le geste qu'on espère, et la suite de
+    // la tournée reste à portée juste en dessous.
     boutonPartage(shareText, gameId),
-    el('button.btn.btn--primary', {
+    suivant ? el('button.btn.btn--primary', {
+      type: 'button', text: `Jeu suivant : ${suivant.name}`,
+      onClick: () => navigate(`/${suivant.id}`),
+    }) : null,
+    el(suivant ? 'button.btn.btn--ghost' : 'button.btn.btn--primary', {
       type: 'button', text: '🏠 Retour au hub',
       onClick: () => navigate('/'),
     }),
@@ -151,7 +160,9 @@ export function buildEndPanel({ won, title, message, revealNode, nextGameHint, g
     revealNode || null,
     msg,
     xp,
-    nextGameHint ? el('p.endpanel__hint', { text: nextGameHint }) : null,
+    nextGameHint ? el('p.endpanel__hint', {
+      text: suivant ? nextGameHint : 'Tournée complète. Tu peux ranger la tasse.',
+    }) : null,
     actions,
     // Après les boutons : la partie est finie, le joueur n'attend plus rien du
     // jeu. C'est la seule vraie respiration d'un écran de jeu.
